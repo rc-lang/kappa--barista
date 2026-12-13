@@ -1,0 +1,873 @@
+kappa-barista/
+├── package.json
+├── server.js
+├── .env
+└── public/
+    ├── index.html
+    ├── styles.css
+    └── script.js
+
+{
+  "name": "kappa-barista",
+  "version": "1.0.0",
+  "description": "Full-stack web application for Kappa Barista",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "nodemailer": "^6.9.13"
+  }
+}
+const express = require('express');
+const nodemailer = require('nodemailer');
+const path = require('path');
+require('dotenv').config();
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+
+// Middleware
+app.use(express.json());
+app.use(express.static(path.join(__dirname, 'public')));
+
+// Email Transporter Setup
+const transporter = nodemailer.createTransport({
+  service: 'gmail',
+  auth: {
+    user: process.env.EMAIL_USER || 'ronitchatterjee1672@gmail.com',
+    pass: process.env.EMAIL_PASS // Gmail App Password
+  }
+});
+
+// API Endpoint to process delivery order
+app.post('/api/order', async (req, res) => {
+  const { customer, items, total, deliveryAddress, paymentMethod, specialNotes } = req.body;
+
+  if (!customer.name || !customer.phone || !deliveryAddress || !items || items.length === 0) {
+    return res.status(400).json({ success: false, message: 'Please complete all required fields and add items to your order.' });
+  }
+
+  const orderId = 'KB-' + Math.floor(100000 + Math.random() * 900000);
+
+  const itemsTableRows = items.map(item => `
+    <tr>
+      <td style="padding: 10px; border-bottom: 1px solid #eee;"><strong>${item.name}</strong> x ${item.quantity}</td>
+      <td style="padding: 10px; border-bottom: 1px solid #eee; text-align: right;">$${(item.price * item.quantity).toFixed(2)}</td>
+    </tr>
+  `).join('');
+
+  const mailOptions = {
+    from: `"Kappa Barista Web Orders" <${process.env.EMAIL_USER || 'ronitchatterjee1672@gmail.com'}>`,
+    to: 'ronitchatterjee1672@gmail.com',
+    subject: `☕ NEW ORDER [${orderId}] - ${customer.name}`,
+    html: `
+      <div style="font-family: 'Helvetica Neue', Arial, sans-serif; background-color: #FAF7F2; padding: 25px; color: #2C1A1D;">
+        <div style="max-width: 600px; margin: 0 auto; background: #FFFFFF; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.08); border-top: 6px solid #C67C4E;">
+          
+          <h2 style="color: #3E2723; margin-top: 0;">☕ Kappa Barista - Delivery Order Details</h2>
+          <p style="font-size: 14px; color: #7D7068;">Order Reference ID: <strong>${orderId}</strong></p>
+          
+          <hr style="border: 0; border-top: 1px solid #EFEAE4; margin: 20px 0;" />
+
+          <h3 style="color: #C67C4E; margin-bottom: 8px;">👤 Customer Information</h3>
+          <p style="margin: 4px 0;"><strong>Name:</strong> ${customer.name}</p>
+          <p style="margin: 4px 0;"><strong>Phone:</strong> ${customer.phone}</p>
+          <p style="margin: 4px 0;"><strong>Email:</strong> ${customer.email || 'Not Provided'}</p>
+
+          <h3 style="color: #C67C4E; margin-bottom: 8px; margin-top: 20px;">📍 Delivery Address</h3>
+          <p style="background: #FAF7F2; padding: 12px; border-radius: 6px; border-left: 4px solid #C67C4E; margin: 0;">
+            ${deliveryAddress.replace(/\n/g, '<br>')}
+          </p>
+
+          ${specialNotes ? `<p style="margin-top: 10px;"><strong>Special Instructions:</strong> ${specialNotes}</p>` : ''}
+          <p><strong>Payment Choice:</strong> ${paymentMethod}</p>
+
+          <h3 style="color: #C67C4E; margin-bottom: 8px; margin-top: 20px;">🛒 Ordered Items</h3>
+          <table style="width: 100%; border-collapse: collapse;">
+            <thead>
+              <tr style="background: #FAF7F2; text-align: left;">
+                <th style="padding: 10px; color: #3E2723;">Item</th>
+                <th style="padding: 10px; text-align: right; color: #3E2723;">Price</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${itemsTableRows}
+            </tbody>
+          </table>
+
+          <div style="text-align: right; margin-top: 20px; font-size: 18px; color: #3E2723;">
+            <strong>Grand Total: $${parseFloat(total).toFixed(2)}</strong>
+          </div>
+
+        </div>
+      </div>
+    `
+  };
+
+  try {
+    await transporter.sendMail(mailOptions);
+    res.status(200).json({ success: true, message: 'Order submitted and email sent!', orderId });
+  } catch (error) {
+    console.error('Nodemailer Error:', error);
+    res.status(500).json({ 
+      success: false, 
+      message: 'Failed to send email order. Make sure EMAIL_PASS is set up in your .env file.' 
+    });
+  }
+});
+
+app.listen(PORT, () => {
+  console.log(`☕ Kappa Barista server running on http://localhost:${PORT}`);
+});
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kappa Barista | Artisanal Coffee & Pastries</title>
+  <link rel="stylesheet" href="styles.css">
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+
+  <!-- Navigation -->
+  <nav class="navbar">
+    <div class="nav-container">
+      <a href="#welcome" class="logo">☕ Kappa Barista</a>
+      <button class="mobile-toggle" id="mobileToggle" aria-label="Toggle menu">☰</button>
+      <ul class="nav-links" id="navLinks">
+        <li><a href="#welcome" class="active">Welcome</a></li>
+        <li><a href="#menu">Order Menu</a></li>
+        <li><a href="#delivery">Delivery & Checkout</a></li>
+        <li>
+          <a href="#delivery" class="cart-btn">
+            🛒 Cart <span id="cartCount">0</span>
+          </a>
+        </li>
+      </ul>
+    </div>
+  </nav>
+
+  <!-- Welcome Page (Hero & Vibe) -->
+  <section id="welcome" class="hero-section">
+    <div class="hero-content">
+      <span class="badge">Artisanal & Handcrafted</span>
+      <h1>Welcome to Kappa Barista</h1>
+      <p>Your neighborhood spot for freshly roasted single-origin coffees, handcrafted espresso, and oven-fresh pastries delivered straight to your door.</p>
+      <div class="hero-actions">
+        <a href="#menu" class="btn btn-primary">Browse Menu & Order</a>
+        <a href="#delivery" class="btn btn-secondary">Direct Checkout</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Highlights / Features -->
+  <section class="features">
+    <div class="feature-card">
+      <span class="feature-icon">🌱</span>
+      <h3>Ethically Sourced</h3>
+      <p>Beans directly traded from sustainable smallholder coffee farms worldwide.</p>
+    </div>
+    <div class="feature-card">
+      <span class="feature-icon">🥐</span>
+      <h3>Baked Fresh Daily</h3>
+      <p>Artisan pastries and breakfast goods baked fresh in-house every morning.</p>
+    </div>
+    <div class="feature-card">
+      <span class="feature-icon">🚀</span>
+      <h3>Swift Local Delivery</h3>
+      <p>Piping hot drinks & fresh eats delivered straight to your doorstep.</p>
+    </div>
+  </section>
+
+  <!-- Menu / Order Page -->
+  <section id="menu" class="menu-section">
+    <div class="section-title">
+      <h2>Our Artisanal Menu</h2>
+      <p>Select your favorite brews and treats to build your order</p>
+    </div>
+
+    <div class="menu-grid" id="menuGrid">
+      <!-- Dynamic rendering via JS -->
+    </div>
+  </section>
+
+  <!-- Delivery / Checkout Page -->
+  <section id="delivery" class="delivery-section">
+    <div class="section-title">
+      <h2>Delivery & Checkout</h2>
+      <p>Review your order and enter your delivery details below</p>
+    </div>
+
+    <div class="checkout-wrapper">
+      <!-- Cart Summary -->
+      <div class="cart-summary-card">
+        <h3>Your Selected Items</h3>
+        <div id="cartItemsList" class="cart-items-list">
+          <p class="empty-msg">Your cart is currently empty. Pick something tasty from the menu!</p>
+        </div>
+        <div class="cart-total-row">
+          <span>Total:</span>
+          <span id="cartTotalDisplay">$0.00</span>
+        </div>
+      </div>
+
+      <!-- Functional Form -->
+      <form id="orderForm" class="delivery-form">
+        <h3>Delivery Address & Contact</h3>
+        
+        <div class="form-group">
+          <label for="custName">Full Name *</label>
+          <input type="text" id="custName" required placeholder="John Doe">
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="custPhone">Phone Number *</label>
+            <input type="tel" id="custPhone" required placeholder="+1 (555) 000-0000">
+          </div>
+          <div class="form-group">
+            <label for="custEmail">Email Address</label>
+            <input type="email" id="custEmail" placeholder="john@example.com">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="custAddress">Full Delivery Address *</label>
+          <textarea id="custAddress" rows="3" required placeholder="Street address, apartment/suite, city, zip code"></textarea>
+        </div>
+
+        <div class="form-group">
+          <label for="specialNotes">Delivery Notes / Instructions</label>
+          <input type="text" id="specialNotes" placeholder="e.g. Leave at front door, ring bell">
+        </div>
+
+        <div class="form-group">
+          <label for="paymentMethod">Payment Method</label>
+          <select id="paymentMethod">
+            <option value="Cash on Delivery">Cash on Delivery</option>
+            <option value="Card Reader at Door">Card Reader at Door</option>
+            <option value="Prepaid Online">Online Payment (Simulated)</option>
+          </select>
+        </div>
+
+        <button type="submit" class="btn btn-submit" id="submitBtn">
+          Place Delivery Order
+        </button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Status / Success Modal -->
+  <div id="statusModal" class="modal">
+    <div class="modal-content">
+      <span class="modal-icon" id="modalIcon">✅</span>
+      <h3 id="modalTitle">Order Confirmed!</h3>
+      <p id="modalMessage">Your order has been sent directly to Kappa Barista!</p>
+      <button class="btn btn-primary" onclick="closeModal()">Back to Home</button>
+    </div>
+  </div>
+
+  <footer>
+    <p>&copy; 2026 Kappa Barista Cafe. All rights reserved. Express Orders sent to <strong>ronitchatterjee1672@gmail.com</strong></p>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>
+:root {
+  --primary: #C67C4E;
+  --primary-hover: #A05E34;
+  --dark: #2C1A1D;
+  --accent: #3E2723;
+  --light-bg: #FAF7F2;
+  --card-bg: #FFFFFF;
+  --text-main: #333333;
+  --text-muted: #7D7068;
+  --border-color: #EFEAE4;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: 'Poppins', sans-serif;
+  background-color: var(--light-bg);
+  color: var(--text-main);
+  scroll-behavior: smooth;
+  line-height: 1.6;
+}
+
+/* Navbar */
+.navbar {
+  position: sticky;
+  top: 0;
+  background: #ffffffed;
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--border-color);
+  z-index: 1000;
+  padding: 1rem 0;
+}
+
+.nav-container {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 0 1.5rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.logo {
+  font-family: 'Playfair Display', serif;
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--dark);
+  text-decoration: none;
+}
+
+.nav-links {
+  display: flex;
+  list-style: none;
+  gap: 1.5rem;
+  align-items: center;
+}
+
+.nav-links a {
+  text-decoration: none;
+  color: var(--text-main);
+  font-weight: 500;
+  transition: color 0.3s;
+}
+
+.nav-links a:hover {
+  color: var(--primary);
+}
+
+.cart-btn {
+  background-color: var(--primary);
+  color: white !important;
+  padding: 0.4rem 0.9rem;
+  border-radius: 20px;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+#cartCount {
+  background: white;
+  color: var(--primary);
+  border-radius: 50%;
+  padding: 0.1rem 0.5rem;
+  font-size: 0.8rem;
+  font-weight: bold;
+}
+
+.mobile-toggle {
+  display: none;
+  font-size: 1.5rem;
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--dark);
+}
+
+/* Hero / Welcome */
+.hero-section {
+  padding: 5rem 1.5rem;
+  max-width: 1100px;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.badge {
+  background-color: #F5EBE6;
+  color: var(--primary);
+  padding: 0.4rem 1rem;
+  border-radius: 30px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.hero-content h1 {
+  font-family: 'Playfair Display', serif;
+  font-size: 3rem;
+  color: var(--dark);
+  margin: 1rem 0;
+}
+
+.hero-content p {
+  color: var(--text-muted);
+  max-width: 650px;
+  margin: 0 auto 2rem;
+  font-size: 1.1rem;
+}
+
+.hero-actions {
+  display: flex;
+  gap: 1rem;
+  justify-content: center;
+}
+
+.btn {
+  padding: 0.8rem 1.8rem;
+  border-radius: 30px;
+  text-decoration: none;
+  font-weight: 600;
+  border: none;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.btn-primary {
+  background-color: var(--primary);
+  color: white;
+}
+
+.btn-primary:hover {
+  background-color: var(--primary-hover);
+}
+
+.btn-secondary {
+  background-color: #EFEAE4;
+  color: var(--dark);
+}
+
+.btn-secondary:hover {
+  background-color: #E0D7CD;
+}
+
+/* Features */
+.features {
+  max-width: 1100px;
+  margin: 2rem auto;
+  padding: 0 1.5rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 1.5rem;
+}
+
+.feature-card {
+  background: var(--card-bg);
+  padding: 2rem;
+  border-radius: 16px;
+  border: 1px solid var(--border-color);
+  text-align: center;
+}
+
+.feature-icon {
+  font-size: 2.5rem;
+  margin-bottom: 0.8rem;
+  display: inline-block;
+}
+
+/* Menu */
+.menu-section, .delivery-section {
+  max-width: 1100px;
+  margin: 4rem auto;
+  padding: 0 1.5rem;
+}
+
+.section-title {
+  text-align: center;
+  margin-bottom: 2.5rem;
+}
+
+.section-title h2 {
+  font-family: 'Playfair Display', serif;
+  font-size: 2.2rem;
+  color: var(--dark);
+}
+
+.section-title p {
+  color: var(--text-muted);
+}
+
+.menu-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 1.5rem;
+}
+
+.menu-item-card {
+  background: var(--card-bg);
+  border-radius: 16px;
+  padding: 1.2rem;
+  border: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.menu-item-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 10px 20px rgba(0,0,0,0.05);
+}
+
+.item-img {
+  font-size: 3rem;
+  text-align: center;
+  background: var(--light-bg);
+  padding: 1rem;
+  border-radius: 12px;
+  margin-bottom: 1rem;
+}
+
+.menu-item-card h4 {
+  font-size: 1.1rem;
+  color: var(--dark);
+}
+
+.menu-item-card p {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  margin: 0.4rem 0 1rem;
+}
+
+.card-bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.price {
+  font-weight: 700;
+  font-size: 1.1rem;
+  color: var(--dark);
+}
+
+.add-btn {
+  background: var(--dark);
+  color: white;
+  border: none;
+  padding: 0.5rem 1rem;
+  border-radius: 20px;
+  cursor: pointer;
+  font-weight: 500;
+  transition: background 0.2s;
+}
+
+.add-btn:hover {
+  background: var(--primary);
+}
+
+/* Delivery & Checkout */
+.checkout-wrapper {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr;
+  gap: 2rem;
+}
+
+.cart-summary-card, .delivery-form {
+  background: var(--card-bg);
+  padding: 2rem;
+  border-radius: 16px;
+  border: 1px solid var(--border-color);
+}
+
+.cart-items-list {
+  margin: 1.5rem 0;
+  max-height: 250px;
+  overflow-y: auto;
+}
+
+.cart-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.6rem 0;
+  border-bottom: 1px dashed var(--border-color);
+}
+
+.qty-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.qty-btn {
+  background: #eee;
+  border: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.cart-total-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 1.3rem;
+  font-weight: 700;
+  color: var(--dark);
+  padding-top: 1rem;
+  border-top: 2px solid var(--border-color);
+}
+
+/* Form Styles */
+.form-group {
+  margin-bottom: 1.2rem;
+}
+
+.form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+
+label {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 600;
+  margin-bottom: 0.3rem;
+  color: var(--dark);
+}
+
+input, textarea, select {
+  width: 100%;
+  padding: 0.75rem;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 0.95rem;
+}
+
+input:focus, textarea:focus, select:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+
+.btn-submit {
+  width: 100%;
+  background: var(--primary);
+  color: white;
+  font-size: 1rem;
+  padding: 1rem;
+  margin-top: 1rem;
+}
+
+/* Modal */
+.modal {
+  display: none;
+  position: fixed;
+  top: 0; left: 0; width: 100%; height: 100%;
+  background: rgba(0,0,0,0.5);
+  justify-content: center;
+  align-items: center;
+  z-index: 2000;
+}
+
+.modal-content {
+  background: white;
+  padding: 2.5rem;
+  border-radius: 20px;
+  text-align: center;
+  max-width: 400px;
+  width: 90%;
+}
+
+.modal-icon {
+  font-size: 3rem;
+  display: block;
+  margin-bottom: 1rem;
+}
+
+footer {
+  text-align: center;
+  padding: 2rem;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  border-top: 1px solid var(--border-color);
+}
+
+/* Responsive Rules */
+@media (max-width: 768px) {
+  .mobile-toggle { display: block; }
+  .nav-links {
+    display: none;
+    flex-direction: column;
+    position: absolute;
+    top: 100%; left: 0; right: 0;
+    background: white;
+    padding: 1.5rem;
+    box-shadow: 0 10px 15px rgba(0,0,0,0.05);
+  }
+  .nav-links.show { display: flex; }
+  .hero-content h1 { font-size: 2.2rem; }
+  .checkout-wrapper { grid-template-columns: 1fr; }
+  .form-row { grid-template-columns: 1fr; }
+}
+// Sample Menu Data
+const menuItems = [
+  { id: 1, name: 'Espresso Single', price: 3.50, desc: 'Rich, bold single shot of roasted arabica.', icon: '☕' },
+  { id: 2, name: 'Kappa Latte', price: 4.75, desc: 'Espresso with steamed oat milk and vanilla.', icon: '🥛' },
+  { id: 3, name: 'Caramel Macchiato', price: 5.25, desc: 'Layered milk, espresso, and house caramel drizzle.', icon: '🍯' },
+  { id: 4, name: 'Cold Brew Special', price: 4.50, desc: 'Steeped 20 hours, smooth with subtle chocolate notes.', icon: '🧊' },
+  { id: 5, name: 'Butter Croissant', price: 3.95, desc: 'Flaky, buttery daily-baked golden croissant.', icon: '🥐' },
+  { id: 6, name: 'Avocado Toast', price: 8.50, desc: 'Sourdough toast with smashed avocado & chili flakes.', icon: '🥑' }
+];
+
+let cart = [];
+
+// Initialize Page
+document.addEventListener('DOMContentLoaded', () => {
+  renderMenu();
+  setupMobileNav();
+  setupFormHandler();
+});
+
+// Render Menu Cards
+function renderMenu() {
+  const menuGrid = document.getElementById('menuGrid');
+  menuGrid.innerHTML = menuItems.map(item => `
+    <div class="menu-item-card">
+      <div class="item-img">${item.icon}</div>
+      <h4>${item.name}</h4>
+      <p>${item.desc}</p>
+      <div class="card-bottom">
+        <span class="price">$${item.price.toFixed(2)}</span>
+        <button class="add-btn" onclick="addToCart(${item.id})">+ Add</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+// Mobile Navbar Toggle
+function setupMobileNav() {
+  const toggle = document.getElementById('mobileToggle');
+  const navLinks = document.getElementById('navLinks');
+  toggle.addEventListener('click', () => {
+    navLinks.classList.toggle('show');
+  });
+}
+
+// Add Item to Cart
+function addToCart(id) {
+  const item = menuItems.find(p => p.id === id);
+  const existing = cart.find(c => c.id === id);
+
+  if (existing) {
+    existing.quantity++;
+  } else {
+    cart.push({ ...item, quantity: 1 });
+  }
+
+  updateCartUI();
+}
+
+// Quantity Adjustments
+function changeQty(id, delta) {
+  const cartItem = cart.find(c => c.id === id);
+  if (cartItem) {
+    cartItem.quantity += delta;
+    if (cartItem.quantity <= 0) {
+      cart = cart.filter(c => c.id !== id);
+    }
+  }
+  updateCartUI();
+}
+
+// Update UI
+function updateCartUI() {
+  const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
+  const totalPrice = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+
+  document.getElementById('cartCount').textContent = totalItems;
+  document.getElementById('cartTotalDisplay').textContent = `$${totalPrice.toFixed(2)}`;
+
+  const cartList = document.getElementById('cartItemsList');
+
+  if (cart.length === 0) {
+    cartList.innerHTML = `<p class="empty-msg">Your cart is empty. Pick something tasty from the menu!</p>`;
+    return;
+  }
+
+  cartList.innerHTML = cart.map(item => `
+    <div class="cart-item">
+      <div>
+        <strong>${item.name}</strong>
+        <div style="font-size:0.8rem; color:#7D7068;">$${item.price.toFixed(2)} each</div>
+      </div>
+      <div class="qty-controls">
+        <button class="qty-btn" onclick="changeQty(${item.id}, -1)">-</button>
+        <span>${item.quantity}</span>
+        <button class="qty-btn" onclick="changeQty(${item.id}, 1)">+</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+// Submit Order Form
+function setupFormHandler() {
+  const form = document.getElementById('orderForm');
+  const submitBtn = document.getElementById('submitBtn');
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+
+    if (cart.length === 0) {
+      alert('Your cart is empty! Please add items to order.');
+      return;
+    }
+
+    const orderData = {
+      customer: {
+        name: document.getElementById('custName').value,
+        phone: document.getElementById('custPhone').value,
+        email: document.getElementById('custEmail').value
+      },
+      deliveryAddress: document.getElementById('custAddress').value,
+      specialNotes: document.getElementById('specialNotes').value,
+      paymentMethod: document.getElementById('paymentMethod').value,
+      items: cart,
+      total: cart.reduce((sum, item) => sum + (item.price * item.quantity), 0)
+    };
+
+    submitBtn.innerText = "Submitting Order...";
+    submitBtn.disabled = true;
+
+    try {
+      const response = await fetch('/api/order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(orderData)
+      });
+
+      const result = await response.json();
+
+      if (result.success) {
+        showModal('✅', 'Order Submitted!', `Thank you ${orderData.customer.name}! Order ${result.orderId} was sent directly to ronitchatterjee1672@gmail.com.`);
+        cart = [];
+        form.reset();
+        updateCartUI();
+      } else {
+        showModal('❌', 'Submission Failed', result.message || 'Something went wrong.');
+      }
+    } catch (err) {
+      console.error(err);
+      showModal('❌', 'Server Error', 'Failed to submit order. Please verify backend connection.');
+    } finally {
+      submitBtn.innerText = "Place Delivery Order";
+      submitBtn.disabled = false;
+    }
+  });
+}
+
+function showModal(icon, title, message) {
+  document.getElementById('modalIcon').textContent = icon;
+  document.getElementById('modalTitle').textContent = title;
+  document.getElementById('modalMessage').textContent = message;
+  document.getElementById('statusModal').style.display = 'flex';
+}
+
+function closeModal() {
+  document.getElementById('statusModal').style.display = 'none';
+}
